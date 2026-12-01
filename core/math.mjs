@@ -6,7 +6,7 @@ export function clamp(x, lo, hi) {
 
 export function americanToImplied(american) {
   const a = Number(american);
-  if (!Number.isFinite(a) || a === 0) return null;
+  if (!Number.isFinite(a) || (a > -100 && a < 100)) return null; // valid American odds are <= -100 or >= +100
   if (a < 0) return (-a) / (-a + 100);
   return 100 / (a + 100);
 }
@@ -22,32 +22,28 @@ export function multiplicativeDevig(implied) {
 
 /**
  * Shin devig. Binary-search the insider share z so fair probs sum to 1.
+ * p_i = (sqrt(z^2 + 4(1-z) * pi_i^2 / B) - z) / (2(1-z)), B = booksum (sum of raw implied).
+ * Fixed 2026-12-01: previously divided by n instead of B, so the sum never reached 1, z collapsed
+ * to ~0 and the result was plain multiplicative devig mislabeled "shin".
  * Used for moneylines with a long favorite (Appendix B §4.3).
  */
 export function shinDevig(implied) {
   const raw = implied.map(Number);
   const n = raw.length;
   if (n < 2 || raw.some((p) => !Number.isFinite(p) || p <= 0)) return null;
-  const fairAt = (z) => {
-    const out = [];
-    for (const pi of raw) {
-      const inner = z * z + (4 * (1 - z) * pi * pi) / n;
-      const num = Math.sqrt(Math.max(0, inner)) - z;
-      out.push(num / (2 * (1 - z)));
-    }
-    return out;
-  };
-  let lo = 1e-6;
-  let hi = 0.999;
-  let best = fairAt(0.01);
-  for (let i = 0; i < 60; i++) {
+  const B = raw.reduce((a, b) => a + b, 0);
+  if (B <= 1) return raw.map((p) => p / B); // no margin to remove: proportional is exact
+  const fairAt = (z) =>
+    raw.map((pi) => (Math.sqrt(Math.max(0, z * z + (4 * (1 - z) * pi * pi) / B)) - z) / (2 * (1 - z)));
+  let lo = 0;
+  let hi = 0.5;
+  for (let i = 0; i < 100; i++) {
     const mid = (lo + hi) / 2;
-    const vals = fairAt(mid);
-    const sum = vals.reduce((a, b) => a + b, 0);
-    best = vals;
+    const sum = fairAt(mid).reduce((a, b) => a + b, 0);
     if (sum > 1) lo = mid;
     else hi = mid;
   }
+  const best = fairAt((lo + hi) / 2);
   const s = best.reduce((a, b) => a + b, 0);
   return best.map((p) => p / s);
 }

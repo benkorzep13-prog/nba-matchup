@@ -194,3 +194,14 @@ test("slate narrative and per-game modules from computed numbers", () => {
   assert.ok(snap.alerts.some((a) => a.kind === "lock"));
   assert.ok(!g.paragraphs.join(" ").includes("edge of"));
 });
+
+test("shin devig is real Shin, not multiplicative (-400/+310 -> .7780/.2220)", () => {
+  const ih = americanToImplied(-400);
+  const ia = americanToImplied(310);
+  const shin = shinDevig([ih, ia]);
+  assert.equal(shin[0].toFixed(4), "0.7780");
+  assert.equal(shin[1].toFixed(4), "0.2220");
+  const mult = multiplicativeDevig([ih, ia]);
+  assert.ok(Math.abs(shin[1] - mult[1]) > 0.01, "shin must differ from multiplicative on a long favorite");
+  assert.equal(americanToImplied(-50), null);
+});
